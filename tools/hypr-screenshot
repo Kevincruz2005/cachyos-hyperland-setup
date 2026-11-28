@@ -3,6 +3,7 @@
 Interactive Screenshot Tool for Hyprland
 - Crop mode: Click & drag to select region, or press 'F' for Fullscreen, or 'Esc' to cancel.
 - Decision mode: 'C' copies the image, 'O' copies recognized English text, 'Enter' saves, 'Esc' discards.
+- 'E' opens the optional pen/arrow/rectangle/blur/cover editor; Enter applies, Esc discards edits.
 """
 
 import os
@@ -22,9 +23,11 @@ import re
 import subprocess
 import signal
 import time
-from math import floor, ceil
+from math import floor, ceil, atan2, cos, sin, pi
 from datetime import datetime
 
+# This short-lived overlay needs no Vulkan/OpenGL renderer or GPU probing.
+os.environ["GSK_RENDERER"] = "cairo"
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
@@ -69,6 +72,282 @@ def load_screenshot_palette(path=None):
         return {key: values[key] for key in neutral}
     except (OSError, ValueError):
         return neutral
+
+
+class AnnotationImage:
+    """CPU image edits, with bounded patch-based undo; no threads or services."""
+    HISTORY_BYTES = 64 * 1024 * 1024
+    HISTORY_COUNT = 20
+
+    def __init__(self, surface):
+        self.width, self.height = surface.get_width(), surface.get_height()
+        self.surface = self.copy_region(surface, 0, 0, self.width, self.height)
+        self.history = []
+        self.history_bytes = 0
+
+    @staticmethod
+    def copy_region(source, x, y, width, height):
+        result = cairo.ImageSurface(cairo.FORMAT_ARGB32, width, height)
+        cr = cairo.Context(result)
+        cr.set_source_surface(source, -x, -y)
+        cr.paint()
+        return result
+
+    @staticmethod
+    def draw_shape(cr, tool, points, color, width):
+        cr.set_source_rgba(*color)
+        cr.set_line_width(width)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        x, y = points[0]
+        ex, ey = points[-1]
+        if tool == "pen":
+            if len(points) == 1:
+                cr.arc(x, y, width / 2, 0, 2 * pi)
+                cr.fill()
+                return
+            cr.move_to(x, y)
+            for px, py in points[1:]:
+                cr.line_to(px, py)
+        elif tool == "rectangle":
+            cr.rectangle(min(x, ex), min(y, ey), abs(ex - x), abs(ey - y))
+        elif tool == "arrow":
+            cr.move_to(x, y)
+            cr.line_to(ex, ey)
+            angle = atan2(ey - y, ex - x)
+            head = max(16, width * 4)
+            for side in (-1, 1):
+                cr.move_to(ex, ey)
+                cr.line_to(ex - head * cos(angle + side * pi / 6),
+                           ey - head * sin(angle + side * pi / 6))
+        cr.stroke()
+
+    def apply(self, tool, points, color=(0.95, 0.25, 0.25, 1), width=4):
+        if tool not in ("pen", "arrow", "rectangle", "blur", "cover") or not points:
+            return False
+        points = [(max(0, min(self.width, x)), max(0, min(self.height, y)))
+                  for x, y in points[:20000]]
+        xs, ys = zip(*points)
+        pad = max(18, width * 5) if tool == "arrow" else width + 2
+        if tool in ("blur", "cover"):
+            pad = 0
+        left, top = max(0, floor(min(xs) - pad)), max(0, floor(min(ys) - pad))
+        right = min(self.width, ceil(max(xs) + pad))
+        bottom = min(self.height, ceil(max(ys) + pad))
+        w, h = right - left, bottom - top
+        if w <= 0 or h <= 0:
+            return False
+        cost = w * h * 4
+        if cost > self.HISTORY_BYTES:
+            raise ValueError("Select a smaller area; this edit exceeds the 64 MiB undo limit.")
+        before = self.copy_region(self.surface, left, top, w, h)
+        cr = cairo.Context(self.surface)
+        cr.rectangle(left, top, w, h)
+        cr.clip()
+        if tool == "cover":
+            # Opaque fill actually replaces these pixels; blur is cosmetic.
+            cr.set_source_rgb(0, 0, 0)
+            cr.paint()
+        elif tool == "blur":
+            # Low-pass resampling in Cairo/pixman, only on the selected patch.
+            # No Python pixel loop, Pillow dependency or persistent GPU effect.
+            small_w, small_h = max(1, ceil(w / 18)), max(1, ceil(h / 18))
+            small = cairo.ImageSurface(cairo.FORMAT_ARGB32, small_w, small_h)
+            down = cairo.Context(small)
+            down.scale(small_w / w, small_h / h)
+            down.set_source_surface(before, 0, 0)
+            down.get_source().set_filter(cairo.FILTER_BEST)
+            down.get_source().set_extend(cairo.EXTEND_PAD)
+            down.paint()
+            cr.translate(left, top)
+            cr.scale(w / small_w, h / small_h)
+            cr.set_source_surface(small, 0, 0)
+            cr.get_source().set_filter(cairo.FILTER_BILINEAR)
+            cr.get_source().set_extend(cairo.EXTEND_PAD)
+            cr.paint()
+        else:
+            self.draw_shape(cr, tool, points, color, width)
+        while self.history and (self.history_bytes + cost > self.HISTORY_BYTES or
+                                len(self.history) >= self.HISTORY_COUNT):
+            _, _, previous = self.history.pop(0)
+            self.history_bytes -= previous.get_width() * previous.get_height() * 4
+        self.history.append((left, top, before))
+        self.history_bytes += cost
+        return True
+
+    def undo(self):
+        if not self.history:
+            return False
+        x, y, before = self.history.pop()
+        cr = cairo.Context(self.surface)
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_surface(before, x, y)
+        cr.rectangle(x, y, before.get_width(), before.get_height())
+        cr.fill()
+        self.history_bytes -= before.get_width() * before.get_height() * 4
+        return True
+
+
+class ScreenshotEditor:
+    """Optional event-driven editor inside the existing screenshot overlay."""
+    def __init__(self, owner):
+        self.owner = owner
+        self.image = AnnotationImage(cairo.ImageSurface.create_from_png(owner.cropped_png))
+        self.tool = "pen"
+        self.color = (0.95, 0.25, 0.25, 1)
+        self.width = 4
+        self.points = []
+        self.origin = None
+        self.card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.card.add_css_class("decision-card")
+        self.card.set_halign(Gtk.Align.CENTER)
+        self.card.set_valign(Gtk.Align.CENTER)
+        tools = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.buttons = {}
+        for tool, label in (("pen", "Pen [P]"), ("arrow", "Arrow [A]"),
+                            ("rectangle", "Box [R]"), ("blur", "Blur [B]"),
+                            ("cover", "Cover [X]")):
+            button = Gtk.ToggleButton(label=label)
+            button.add_css_class("editor-tool")
+            button.connect("clicked", lambda _, name=tool: self.set_tool(name))
+            self.buttons[tool] = button
+            tools.append(button)
+        self.undo_button = Gtk.Button(label="Undo")
+        self.undo_button.set_tooltip_text("Undo the last edit (Ctrl+Z); up to 20 edits / 64 MiB")
+        self.undo_button.connect("clicked", lambda _: self.undo())
+        tools.append(self.undo_button)
+        self.card.append(tools)
+        options = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        options.append(Gtk.Label(label="Color"))
+        colors = Gtk.DropDown.new_from_strings(["Red", "Yellow", "White", "Black"])
+        colors.connect("notify::selected", self.change_color)
+        options.append(colors)
+        options.append(Gtk.Label(label="Width"))
+        widths = Gtk.DropDown.new_from_strings(["Thin", "Medium", "Thick"])
+        widths.set_selected(1)
+        widths.connect("notify::selected", self.change_width)
+        options.append(widths)
+        self.card.append(options)
+        self.area = Gtk.DrawingArea()
+        # Fit inside this output at its actual logical size, including toolbar.
+        available_w = max(120, owner.drawing_area.get_width() - 112)
+        available_h = max(80, owner.drawing_area.get_height() - 360)
+        scale = min(available_w / self.image.width, available_h / self.image.height, 1)
+        self.area.set_size_request(max(1, round(self.image.width * scale)),
+                                   max(1, round(self.image.height * scale)))
+        self.area.set_hexpand(True)
+        self.area.set_draw_func(self.draw)
+        self.area.set_cursor_from_name("crosshair")
+        self.area.add_css_class("preview-box")
+        drag = Gtk.GestureDrag.new()
+        drag.connect("drag-begin", self.begin)
+        drag.connect("drag-update", self.update)
+        drag.connect("drag-end", self.end)
+        self.area.add_controller(drag)
+        self.card.append(self.area)
+        self.status = Gtk.Label(label="Drag on the image. Blur softens; Cover hides sensitive text.")
+        self.status.set_wrap(True)
+        self.status.set_max_width_chars(90)
+        self.status.add_css_class("decision-sub")
+        self.card.append(self.status)
+        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        actions.set_halign(Gtk.Align.CENTER)
+        for label, handler in (("Apply [Enter]", lambda _: owner.finish_edit(True)),
+                               ("Discard edits [Esc]", lambda _: owner.finish_edit(False))):
+            button = Gtk.Button(label=label)
+            button.connect("clicked", handler)
+            actions.append(button)
+        self.card.append(actions)
+        self.set_tool("pen")
+        self.undo_button.set_sensitive(False)
+
+    def set_tool(self, name):
+        self.tool = name
+        for tool, button in self.buttons.items():
+            button.set_active(tool == name)
+
+    def change_color(self, widget, *_):
+        self.color = ((0.95, 0.25, 0.25, 1), (1, 0.8, 0.1, 1),
+                      (1, 1, 1, 1), (0, 0, 0, 1))[widget.get_selected()]
+
+    def change_width(self, widget, *_):
+        self.width = (2, 4, 8)[widget.get_selected()]
+
+    def geometry(self):
+        w, h = self.area.get_width(), self.area.get_height()
+        scale = max(0.0001, min(w / self.image.width, h / self.image.height))
+        return scale, (w - self.image.width * scale) / 2, (h - self.image.height * scale) / 2
+
+    def image_point(self, x, y, clamp=False):
+        scale, ox, oy = self.geometry()
+        x, y = (x - ox) / scale, (y - oy) / scale
+        if not clamp and not (0 <= x <= self.image.width and 0 <= y <= self.image.height):
+            return None
+        return max(0, min(self.image.width, x)), max(0, min(self.image.height, y))
+
+    def begin(self, gesture, x, y):
+        point = self.image_point(x, y)
+        if point is None:
+            return
+        self.origin = (x, y)
+        self.points = [point]
+        self.area.queue_draw()
+
+    def update(self, gesture, dx, dy):
+        if self.origin is None:
+            return
+        point = self.image_point(self.origin[0] + dx, self.origin[1] + dy, clamp=True)
+        if self.tool == "pen":
+            if len(self.points) < 20000:
+                self.points.append(point)
+        else:
+            self.points = [self.points[0], point]
+        self.area.queue_draw()
+
+    def end(self, gesture, dx, dy):
+        if self.origin is None:
+            return
+        self.update(gesture, dx, dy)
+        try:
+            self.image.apply(self.tool, self.points, self.color, self.width)
+            self.status.set_label("Enter applies edits; then C copies, O reads text, Enter saves.")
+        except (ValueError, cairo.Error) as error:
+            self.status.set_label(str(error))
+        self.points = []
+        self.origin = None
+        self.undo_button.set_sensitive(bool(self.image.history))
+        self.area.queue_draw()
+
+    def undo(self):
+        self.points = []
+        self.origin = None
+        self.image.undo()
+        self.undo_button.set_sensitive(bool(self.image.history))
+        self.area.queue_draw()
+
+    def draw(self, area, cr, width, height):
+        scale, ox, oy = self.geometry()
+        cr.translate(ox, oy)
+        cr.scale(scale, scale)
+        cr.set_source_surface(self.image.surface, 0, 0)
+        cr.paint()
+        cr.rectangle(0, 0, self.image.width, self.image.height)
+        cr.clip()
+        if self.points:
+            if self.tool in ("blur", "cover"):
+                x, y = self.points[0]
+                ex, ey = self.points[-1]
+                cr.rectangle(min(x, ex), min(y, ey), abs(ex - x), abs(ey - y))
+                if self.tool == "cover":
+                    cr.set_source_rgb(0, 0, 0)
+                    cr.fill()
+                else:
+                    cr.set_source_rgba(1, 1, 1, 0.9)
+                    cr.set_line_width(1.5 / scale)
+                    cr.set_dash([5 / scale, 4 / scale])
+                    cr.stroke()
+            else:
+                AnnotationImage.draw_shape(cr, self.tool, self.points, self.color, self.width)
 
 
 class OCRJob:
@@ -132,6 +411,7 @@ class ScreenshotApp:
         }
         self.ocr_job = None
         self.ocr_timer = None
+        self.editor = None
         self.app.connect("shutdown", lambda *_: self.cleanup())
         # Original pixel conversion was tested on a single output. Reject a
         # multi-output layout instead of silently mapping the wrong screen.
@@ -160,7 +440,7 @@ class ScreenshotApp:
             sys.exit(1)
 
         # State tracking
-        self.phase = "CROP"  # "CROP" or "DECIDE"
+        self.phase = "CROP"  # CROP, DECIDE, EDIT or OCR
         self.dragging = False
         self.start_x = 0
         self.start_y = 0
@@ -209,6 +489,7 @@ class ScreenshotApp:
 
         # Keyboard controller
         key_ctrl = Gtk.EventControllerKey.new()
+        key_ctrl.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         key_ctrl.connect("key-pressed", self.on_key_pressed)
         self.win.add_controller(key_ctrl)
 
@@ -283,6 +564,17 @@ class ScreenshotApp:
         .btn-cancel:hover {
             background-color: @snip_hover;
             color: @snip_on_hover;
+        }
+        .editor-tool {
+            background-image: none;
+            background-color: @snip_surface_variant;
+            color: @snip_on_surface;
+            border: 1px solid alpha(@snip_outline, 0.5);
+            border-radius: 6px;
+        }
+        .editor-tool:checked {
+            background-color: @snip_primary;
+            color: @snip_on_primary;
         }
         """
         provider = Gtk.CssProvider()
@@ -482,7 +774,7 @@ class ScreenshotApp:
         title.set_halign(Gtk.Align.START)
         title_box.append(title)
 
-        sub = Gtk.Label(label=f"Area: {self.crop_w} × {self.crop_h} px · [O] Copy text")
+        sub = Gtk.Label(label=f"Area: {self.crop_w} × {self.crop_h} px · [E] Edit · [O] Copy text")
         sub.add_css_class("decision-sub")
         sub.set_halign(Gtk.Align.START)
         title_box.append(sub)
@@ -531,10 +823,46 @@ class ScreenshotApp:
         btn_cancel.add_css_class("btn-cancel")
         btn_cancel.connect("clicked", lambda _: self.action_cancel())
         btn_box.append(btn_cancel)
-        self.decision_buttons = (btn_copy, btn_save)
+        btn_edit = Gtk.Button(label="Edit [E]")
+        btn_edit.connect("clicked", lambda _: self.start_edit())
+        btn_box.append(btn_edit)
+        self.decision_buttons = (btn_copy, btn_save, btn_edit)
 
         card.append(btn_box)
         self.overlay.add_overlay(card)
+        self.decision_card = card
+
+    def start_edit(self):
+        if self.phase != "DECIDE":
+            return
+        try:
+            editor = ScreenshotEditor(self)
+        except (OSError, ValueError, cairo.Error) as error:
+            self.decision_status.set_label(f"Cannot open editor: {error}")
+            return
+        self.editor = editor
+        self.phase = "EDIT"
+        self.decision_card.set_visible(False)
+        self.overlay.add_overlay(editor.card)
+
+    def finish_edit(self, apply):
+        if self.phase != "EDIT" or self.editor is None:
+            return
+        if apply:
+            pending = self.cropped_png + ".pending"
+            try:
+                self.editor.image.surface.write_to_png(pending)
+                os.replace(pending, self.cropped_png)
+            except (OSError, cairo.Error) as error:
+                if os.path.exists(pending):
+                    os.unlink(pending)
+                self.editor.status.set_label(f"Cannot apply edits: {error}")
+                return
+        self.overlay.remove_overlay(self.editor.card)
+        self.editor = None
+        self.overlay.remove_overlay(self.decision_card)
+        self.phase = "DECIDE"
+        self.show_decision_card()
 
     def on_key_pressed(self, controller, keyval, keycode, state):
         if self.phase == "CROP":
@@ -545,6 +873,24 @@ class ScreenshotApp:
             elif keyval == Gdk.KEY_Escape:
                 self.action_cancel()
                 return True
+
+        elif self.phase == "EDIT":
+            if keyval == Gdk.KEY_Escape:
+                self.finish_edit(False)
+            elif keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+                self.finish_edit(True)
+            elif state & Gdk.ModifierType.CONTROL_MASK and keyval in (Gdk.KEY_z, Gdk.KEY_Z):
+                self.editor.undo()
+            elif not state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK):
+                tool = {Gdk.KEY_p: "pen", Gdk.KEY_a: "arrow", Gdk.KEY_r: "rectangle",
+                        Gdk.KEY_b: "blur", Gdk.KEY_x: "cover"}.get(Gdk.keyval_to_lower(keyval))
+                if tool:
+                    self.editor.set_tool(tool)
+                else:
+                    return False
+            else:
+                return False
+            return True
 
         elif self.phase == "DECIDE":
             # 'c' or 'C' copies to clipboard
@@ -560,6 +906,10 @@ class ScreenshotApp:
                 return True
             elif keyval == Gdk.KEY_Escape:
                 self.action_cancel()
+                return True
+
+            elif keyval in (Gdk.KEY_e, Gdk.KEY_E):
+                self.start_edit()
                 return True
 
         elif self.phase == "OCR":
@@ -662,6 +1012,7 @@ class ScreenshotApp:
             pass
 
     def cleanup(self):
+        self.editor = None
         if self.ocr_timer is not None:
             GLib.source_remove(self.ocr_timer)
             self.ocr_timer = None

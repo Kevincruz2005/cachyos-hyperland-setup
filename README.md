@@ -41,7 +41,7 @@ repository visibility.
 - Mousepad on Super+T and bounded, centered floating file/naming dialogs.
 - On the reviewed current stack, compact/MRU Alt+Tab with release-Alt selection.
 - Native cursor-following screen zoom up to 10×, with no idle magnifier process.
-- Interactive Print Screen crop/preview/copy/save and on-demand English text OCR, with fractional-scale fixes.
+- Interactive Print Screen crop/preview/copy/save, optional drawing/blur/cover editor and on-demand English text OCR, with fractional-scale fixes.
 - Offline English-only phrase dictation, with no idle model/listener and whole-cgroup cleanup.
 - Event-driven power profiles and SDDM wallpaper synchronization; no new polling daemons.
 - On NVIDIA hosts, a one-click, read-only Noctalia Control Center RTX power-state check; no live GPU-off switch or monitoring loop.

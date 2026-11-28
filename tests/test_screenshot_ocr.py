@@ -22,7 +22,7 @@ scope = {"os": os, "shutil": shutil, "signal": signal, "subprocess": subprocess,
          "GLib": SimpleNamespace(SOURCE_CONTINUE=True, SOURCE_REMOVE=False,
                                  timeout_add=Mock(return_value=17), source_remove=Mock()),
          "Gdk": SimpleNamespace(**{"KEY_" + key: index for index, key in enumerate(
-             ("f", "F", "c", "C", "o", "O", "Return", "KP_Enter", "Escape"))})}
+             ("f", "F", "c", "C", "o", "O", "Return", "KP_Enter", "Escape", "e", "E"))})}
 exec(compile(ast.Module(body=nodes, type_ignores=[]), "screenshot-ocr-tests", "exec"), scope)
 OCRJob, ScreenshotApp = scope["OCRJob"], scope["ScreenshotApp"]
 
@@ -112,13 +112,13 @@ class OCRTests(unittest.TestCase):
 
 
 class ControllerTests(unittest.TestCase):
-    def test_original_three_button_preview_preserved(self):
+    def test_original_actions_preserved_with_optional_edit_button(self):
         app_class = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "ScreenshotApp")
         card = next(n for n in app_class.body if isinstance(n, ast.FunctionDef) and n.name == "show_decision_card")
         labels = [kw.value.value for n in ast.walk(card) if isinstance(n, ast.Call)
                   and isinstance(n.func, ast.Attribute) and n.func.attr == "Button"
                   for kw in n.keywords if kw.arg == "label" and isinstance(kw.value, ast.Constant)]
-        self.assertEqual(labels, ["Copy [C]", "Save [Enter]", "Cancel [Esc]"])
+        self.assertEqual(labels, ["Copy [C]", "Save [Enter]", "Cancel [Esc]", "Edit [E]"])
 
     def test_plain_labels_and_flat_card_styling(self):
         source = (ROOT / "tools/hypr-screenshot").read_text()

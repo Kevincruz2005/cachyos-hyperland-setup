@@ -309,6 +309,33 @@ custom layouts stop. A disposable CachyOS VM package/login end-to-end test
 remains outstanding. No camera preview, password login, reboot or suspend is
 triggered by repository tests. See [CURRENT_SETUP.md](CURRENT_SETUP.md).
 
+## Optional screenshot annotations (2026-11-28)
+
+The existing GTK screenshot tool now has an opt-in editor with pen, arrow,
+rectangle, soft blur, opaque cover, colors/line widths and bounded patch-based
+undo. Apply flattens edits at original pixel resolution using an atomic PNG
+replacement; discard leaves the prior preview image unchanged. The normal
+capture/F, copy/C, save/Enter and OCR/O paths remain. Only this short-lived
+helper uses `GSK_RENDERER=cairo`; system/compositor/GPU routing is unchanged.
+
+All 151 tests passed on the reference host, including real Cairo raster tests
+for pixel boundaries, exact undo, full-resolution output, blur, opaque cover,
+memory limits, edited copy/save routing, atomic-write failure and edit shortcuts.
+The raster tests explicitly skip when python-cairo is absent on a non-desktop
+CI runner; no Cairo tests were skipped in this host run. Publication scanning
+and native offline desktop validation passed. Offline Hyprland validation still
+printed the known Socket2 bind warning while returning `config ok`.
+
+A bounded native GTK/Wayland fixture exercised synthetic capture, F, editor
+construction, all five tools, undo, apply, discard and temporary-file cleanup.
+The rendered editor was visually checked; its content fit within the observed
+1536×864 logical output. It captured no user desktop and did not write the real
+clipboard. A 1720×880 blur patch in a synthetic 1920×1080 image took about
+0.006 seconds in one warm local sample; this is not a benchmark or energy test.
+Both NVIDIA PCI functions were runtime-suspended before and after the GUI check.
+No package, background worker, autostart, power-profile or compositor setting
+was added. Physical Print/drag/edit/copy/paste acceptance remains owner-assisted.
+
 ## Matched A/B procedure
 
 Use the same brightness, actual refresh rate, power profile, radios, keyboard

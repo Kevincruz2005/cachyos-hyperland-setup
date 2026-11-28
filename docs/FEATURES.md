@@ -77,6 +77,20 @@ The normal clipboard owner may remain to serve copied text; it is not an OCR wor
 Fractional scaling preserves original pixels. One-output
 capture is tested; mixed-scale multi-output layouts are not claimed supported.
 
+Optional screenshot editing: after cropping or pressing F, click **Edit** or
+press **E**. Drag on the image using Pen (P), Arrow (A), Box (R), Blur (B), or
+opaque black Cover (X). Color and line-width menus affect drawing. Undo/Ctrl+Z
+keeps up to 20 edits within 64 MiB of pixel patches; older steps are evicted as
+needed. Enter applies the edits and returns to the normal preview; Esc discards
+only this editing session. From the preview, C copies, Enter saves/copies, O
+recognizes text from the edited image, and Esc cancels the screenshot as before.
+The original-resolution PNG contains flattened edits, not editable layers.
+Blur uses soft low-pass resampling and is cosmetic; use Cover to remove sensitive
+pixels. This optional editor uses the existing GTK/Cairo dependencies and a
+process-local Cairo renderer, with no autostart, animation timer, watcher or
+additional service. Drawing and blur use CPU/RAM while invoked; there is no
+measured battery saving claim. The normal clipboard owner may remain after copy.
+
 Appearance: dynamic dark faithful colors from a static wallpaper; GTK/Qt/
 Kitty templates; Dolphin's explicit noctalia selection with a case-compatible
 Noctalia.colors alias. Adwaita Sans shell, JetBrainsMono Nerd Font 12pt Kitty,
