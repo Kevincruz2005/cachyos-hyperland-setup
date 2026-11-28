@@ -31,6 +31,10 @@ esac
 python -m unittest discover -s tests -v
 python tools/check_publication.py
 bash -n install.sh tools/power-profile.sh tools/sddm-wallpaper-sync tools/publish.sh
+sh -n tools/hypr-screenshot
+bash -n tools/build-screenshot.sh
+cargo fmt --manifest-path apps/hypr-screenshot/Cargo.toml -- --check
+CARGO_BUILD_JOBS=1 cargo test --locked --manifest-path apps/hypr-screenshot/Cargo.toml
 python tools/validate_export.py
 printf '%s\n' "Pushing reviewed main history to existing $visibility repository $repo_name."
 # Credential setup is command-local, not a global Git/account configuration change.

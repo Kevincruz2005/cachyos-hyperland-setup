@@ -1,0 +1,72 @@
+.decision-card {
+    background-color: alpha(@snip_surface, 0.97);
+    border: 1px solid alpha(@snip_outline, 0.75);
+    border-radius: 12px;
+    padding: 24px 28px;
+}
+.decision-title {
+    font-size: 19px;
+    font-weight: 600;
+    color: @snip_on_surface;
+    margin-bottom: 2px;
+}
+.decision-sub {
+    font-size: 13px;
+    color: @snip_on_surface_variant;
+    margin-bottom: 14px;
+}
+.preview-box {
+    border: 1px solid alpha(@snip_outline, 0.5);
+    border-radius: 10px;
+    background-color: @snip_surface_variant;
+    padding: 4px;
+    margin-bottom: 18px;
+}
+.btn-copy {
+    background-color: @snip_secondary;
+    color: @snip_on_secondary;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 6px;
+    padding: 10px 18px;
+    border: none;
+}
+.btn-copy:hover {
+    background-color: @snip_hover;
+    color: @snip_on_hover;
+}
+.btn-save {
+    background-color: @snip_primary;
+    color: @snip_on_primary;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 6px;
+    padding: 10px 18px;
+    border: none;
+}
+.btn-save:hover {
+    background-color: alpha(@snip_primary, 0.88);
+}
+.btn-cancel {
+    background-color: @snip_surface_variant;
+    color: @snip_on_surface_variant;
+    font-size: 13px;
+    border-radius: 6px;
+    padding: 10px 16px;
+    border: 1px solid alpha(@snip_outline, 0.5);
+}
+.btn-cancel:hover {
+    background-color: @snip_hover;
+    color: @snip_on_hover;
+}
+.editor-tool {
+    background-image: none;
+    background-color: @snip_surface_variant;
+    color: @snip_on_surface;
+    border: 1px solid alpha(@snip_outline, 0.5);
+    border-radius: 6px;
+}
+.editor-tool:checked {
+    background-color: @snip_primary;
+    color: @snip_on_primary;
+}

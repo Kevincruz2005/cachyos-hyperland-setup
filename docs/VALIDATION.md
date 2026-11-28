@@ -336,6 +336,40 @@ Both NVIDIA PCI functions were runtime-suspended before and after the GUI check.
 No package, background worker, autostart, power-profile or compositor setting
 was added. Physical Print/drag/edit/copy/paste acceptance remains owner-assisted.
 
+## Native Rust screenshot implementation (2026-11-28)
+
+The native Rust/GTK4/Cairo tool was built against the reference host's installed
+GTK4 4.24.1 and GTK4 Layer Shell 1.3.0. It preserves the wallpaper palette,
+editing controls and original-resolution crop/copy/save/OCR workflow. A small
+launcher prefers the native build; the complete Python editor remains available
+as fallback. No Python interpreter starts on the native screenshot path.
+Source/lockfile, user-only build/install helpers and recovery tests are included;
+compiled binaries are not exported. Fresh desktop installs use Python until the
+explicit native build step described in [SCREENSHOT.md](SCREENSHOT.md).
+
+Twelve native tests passed, including pixel/undo boundaries, bounded history,
+PNG output, palette validation and process-group cancellation. The release
+build completed without compiler warnings. All 157 Python repository tests,
+the publication scan and native offline desktop validation also passed.
+A synthetic native GTK/Wayland run
+passed fractional bottom-right crop, F/E/editor tool controls, Ctrl+Z, apply,
+discard, C/Enter routing and real English OCR. Its rendered editor was visually
+checked against the preceding Python design. It did not write the real clipboard.
+
+A separate delayed-engine fixture confirmed SIGTERM during OCR removes the
+engine process and private capture directory; its engine environment contained
+`OMP_THREAD_LIMIT=1`. The fixture returns a nonzero incomplete-test result when
+interrupted, as intended. The actual installed launcher selected the Rust ELF
+executable, performed a real capture and exited cleanly on cancellation, with
+temporary captures removed. All three deployed helper/original recovery hashes
+were valid. Disposable deployment tests restore originals and refuse later edits.
+Both NVIDIA PCI functions were runtime-suspended after the live check.
+
+No package, GPU driver/routing, desktop configuration, keybind, service or power
+profile was changed. No matched startup/RAM/energy improvement is claimed.
+Physical Print/edit/paste acceptance remains owner-assisted. Ubuntu CI tests
+the native core without the GTK UI; the host build/GUI check is separate evidence.
+
 ## Matched A/B procedure
 
 Use the same brightness, actual refresh rate, power profile, radios, keyboard

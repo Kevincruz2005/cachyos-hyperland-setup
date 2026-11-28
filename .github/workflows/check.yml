@@ -14,4 +14,15 @@ jobs:
           python-version: '3.13'
       - run: python -m unittest discover -s tests -v
       - run: python tools/check_publication.py
-      - run: bash -n install.sh tools/power-profile.sh tools/sddm-wallpaper-sync tools/publish.sh
+      - run: bash -n install.sh tools/power-profile.sh tools/sddm-wallpaper-sync tools/publish.sh tools/build-screenshot.sh
+      - run: sh -n tools/hypr-screenshot
+  rust-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: sudo apt-get update && sudo apt-get install -y libcairo2-dev libglib2.0-dev pkg-config
+      - run: cargo fmt --manifest-path apps/hypr-screenshot/Cargo.toml -- --check
+      - run: cargo test --locked --no-default-features --manifest-path apps/hypr-screenshot/Cargo.toml

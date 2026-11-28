@@ -84,6 +84,11 @@ It uses current compatible repository packages, not the author's archived repair
 versions. It does not start a browser, editor or camera service at login.
 The proposed package transaction must still pass the normal review gate.
 
+Screenshots include a working Python fallback. The reference host's optional
+Rust implementation is built explicitly with `./tools/build-screenshot.sh --install`
+after desktop installation and prerequisite review. No automatic compiler install
+or networked build occurs during `setup apply`; see [SCREENSHOT.md](SCREENSHOT.md).
+
 User files are prevalidated, originals copied to a private timestamped backup,
 then replaced atomically. Installed/explicit packages, enabled system/user units,
 GPU/power/display baseline and deployment receipts are recorded privately. Custom

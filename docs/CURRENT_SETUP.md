@@ -33,6 +33,12 @@ NVIDIA hosts. No continuously running OCR, speech model, editor or camera worker
 is added. Existing PipeWire/WirePlumber/NetworkManager/Bluetooth and power services
 remain system responsibilities; the installer never replaces a working stack.
 
+Screenshot annotations and the wallpaper-adaptive Rust/GTK4 implementation are
+included as source. The desktop installer deploys its launcher and Python fallback;
+the native build requires the explicit additional `tools/build-screenshot.sh --install`
+step. This distinction prevents a compiler download/build during ordinary desktop
+apply. See [SCREENSHOT.md](SCREENSHOT.md) for prerequisites, testing and rollback.
+
 The current path also selects the simple launcher and compact/MRU Alt+Tab.
 Known floating save/open/upload/folder dialogs receive a bounded size and
 centering; known naming prompts retain their small natural size. Normal tiled

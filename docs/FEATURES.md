@@ -91,6 +91,12 @@ process-local Cairo renderer, with no autostart, animation timer, watcher or
 additional service. Drawing and blur use CPU/RAM while invoked; there is no
 measured battery saving claim. The normal clipboard owner may remain after copy.
 
+The reference laptop now runs the Rust/GTK4 version with the same interface and
+palette. The installer ships a launcher plus Python fallback; selecting Rust
+on another host requires the explicit [native build/install](SCREENSHOT.md).
+Neither version adds an idle worker. Source, build instructions and hash-checked
+recovery are included; compiled machine-specific binaries are not published.
+
 Appearance: dynamic dark faithful colors from a static wallpaper; GTK/Qt/
 Kitty templates; Dolphin's explicit noctalia selection with a case-compatible
 Noctalia.colors alias. Adwaita Sans shell, JetBrainsMono Nerd Font 12pt Kitty,

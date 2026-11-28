@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
-tree = ast.parse((ROOT / "tools/hypr-screenshot").read_text())
+tree = ast.parse((ROOT / "tools/hypr-screenshot-python").read_text())
 nodes = [node for node in tree.body if isinstance(node, (ast.ClassDef, ast.FunctionDef))
          and node.name in ("OCRJob", "ScreenshotApp", "logical_to_image_rect")]
 scope = {"os": os, "shutil": shutil, "signal": signal, "subprocess": subprocess,
@@ -121,7 +121,7 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(labels, ["Copy [C]", "Save [Enter]", "Cancel [Esc]", "Edit [E]"])
 
     def test_plain_labels_and_flat_card_styling(self):
-        source = (ROOT / "tools/hypr-screenshot").read_text()
+        source = (ROOT / "tools/hypr-screenshot-python").read_text()
         for decoration in ("📋", "💾", "📸", "✂", "✕"):
             self.assertNotIn(decoration, source)
         self.assertIn('label="Screenshot captured"', source)

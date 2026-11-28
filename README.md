@@ -41,7 +41,7 @@ repository visibility.
 - Mousepad on Super+T and bounded, centered floating file/naming dialogs.
 - On the reviewed current stack, compact/MRU Alt+Tab with release-Alt selection.
 - Native cursor-following screen zoom up to 10×, with no idle magnifier process.
-- Interactive Print Screen crop/preview/copy/save, optional drawing/blur/cover editor and on-demand English text OCR, with fractional-scale fixes.
+- Interactive Print Screen crop/preview/copy/save, drawing/blur/cover editor and on-demand English text OCR; native Rust build with a retained Python fallback.
 - Offline English-only phrase dictation, with no idle model/listener and whole-cgroup cleanup.
 - Event-driven power profiles and SDDM wallpaper synchronization; no new polling daemons.
 - On NVIDIA hosts, a one-click, read-only Noctalia Control Center RTX power-state check; no live GPU-off switch or monitoring loop.
@@ -84,6 +84,7 @@ validated hardware setup on every computer.
 | Guide | Purpose |
 | --- | --- |
 | [Features and shortcuts](docs/FEATURES.md) | Everyday behavior |
+| [Rust screenshot tool](docs/SCREENSHOT.md) | Native build, editing, Python fallback and recovery |
 | [Windows-style Alt+Tab](docs/ALT_TAB.md) | Version-aware native compact/MRU profile and safe rollback |
 | [Current setup coverage](docs/CURRENT_SETUP.md) | What the one-script installer includes and what still needs review |
 | [Official Noctalia login](docs/OFFICIAL_LOGIN.md) | Explicit next-boot greeter/keyring choices and recovery |

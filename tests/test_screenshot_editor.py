@@ -17,7 +17,7 @@ except ImportError:
     cairo = None
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = (ROOT / "tools/hypr-screenshot").read_text()
+SOURCE = (ROOT / "tools/hypr-screenshot-python").read_text()
 tree = ast.parse(SOURCE)
 scope = dict(cairo=cairo, floor=floor, ceil=ceil, atan2=atan2, cos=cos, sin=sin,
              pi=pi, os=os, shutil=shutil, datetime=datetime)

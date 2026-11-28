@@ -304,7 +304,7 @@ class DataFormats(unittest.TestCase):
 class ScreenshotCoordinates(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        tree = ast.parse((ROOT / "tools/hypr-screenshot").read_text())
+        tree = ast.parse((ROOT / "tools/hypr-screenshot-python").read_text())
         node = next(item for item in tree.body if isinstance(item, ast.FunctionDef) and item.name == "logical_to_image_rect")
         scope = {"floor": floor, "ceil": ceil}
         exec(compile(ast.Module(body=[node], type_ignores=[]), "coordinates", "exec"), scope)

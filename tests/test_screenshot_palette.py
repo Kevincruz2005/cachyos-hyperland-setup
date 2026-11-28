@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = (ROOT / "tools/hypr-screenshot").read_text()
+SOURCE = (ROOT / "tools/hypr-screenshot-python").read_text()
 node = next(n for n in ast.parse(SOURCE).body
             if isinstance(n, ast.FunctionDef) and n.name == "load_screenshot_palette")
 scope = {"json": json, "os": os, "re": re}
